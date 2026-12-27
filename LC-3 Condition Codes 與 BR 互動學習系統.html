@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LC-3 Condition Codes 與 BR 分支決策實驗室</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入字體：Noto Sans TC 與 JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            warmbg: '#FAF7F2',
+            coral: {
+              50: '#FFF1F0',
+              100: '#FFE4E1',
+              400: '#FB7185',
+              500: '#F43F5E',
+              600: '#E11D48',
+            },
+            amberled: {
+              50: '#FFFBEB',
+              100: '#FEF3C7',
+              400: '#FBBF24',
+              500: '#F59E0B',
+              600: '#D97706',
+            },
+            mint: {
+              50: '#ECFDF5',
+              100: '#D1FAE5',
+              400: '#34D399',
+              500: '#10B981',
+              600: '#059669',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF7F2;
+      background-image:
+        radial-gradient(at 8% 12%, rgba(254, 215, 170, 0.28) 0px, transparent 50%),
+        radial-gradient(at 92% 8%, rgba(209, 250, 229, 0.42) 0px, transparent 48%),
+        radial-gradient(at 50% 95%, rgba(254, 226, 226, 0.3) 0px, transparent 50%);
+      background-attachment: fixed;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 12px 32px -12px rgba(120, 100, 80, 0.12), 0 2px 6px -1px rgba(120, 100, 80, 0.04);
+    }
+
+    /* 狀態燈號發光動畫 */
+    .led-off {
+      background: #F1EFEA;
+      color: #A8A29E;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.08);
+      transform: scale(0.95);
+    }
+
+    .led-n-on {
+      background: linear-gradient(135deg, #FB7185 0%, #E11D48 100%);
+      color: #FFFFFF;
+      box-shadow: 0 0 24px rgba(244, 63, 94, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.45);
+      transform: scale(1.04);
+    }
+
+    .led-z-on {
+      background: linear-gradient(135deg, #FCD34D 0%, #D97706 100%);
+      color: #FFFFFF;
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.45);
+      transform: scale(1.04);
+    }
+
+    .led-p-on {
+      background: linear-gradient(135deg, #34D399 0%, #059669 100%);
+      color: #FFFFFF;
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.45);
+      transform: scale(1.04);
+    }
+
+    .pill-btn {
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.96); opacity: 0.5; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.25s ease-out forwards;
+    }
+
+    /* 美化捲軸 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D6D3D1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="text-stone-800 min-h-screen antialiased pb-16">
+
+  <!-- 頂部導覽列 / 標題區 -->
+  <header class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+    <div class="glass-card rounded-3xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            EEB108 計算機概論自主學習
+          </span>
+          <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-600">
+            LC-3 互動視覺化
+          </span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-stone-900">
+          Condition Codes 與 <span class="text-transparent bg-clip-text bg-gradient-to-r from-rose-500 via-amber-500 to-emerald-500">BR 分支決策</span> 實驗室
+        </h1>
+        <p class="text-sm text-stone-600">
+          透過即時數值轉換、N/Z/P 狀態燈號與記憶體位址高亮，一次搞懂 LC-3 條件碼與跳轉邏輯！
+        </p>
+      </div>
+
+      <!-- 頁內快速跳轉膠囊 -->
+      <nav class="flex flex-wrap gap-2">
+        <a href="#lab-section" class="pill-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold bg-white border border-stone-200 text-stone-700 hover:border-stone-400 hover:bg-stone-50">
+          1. N/Z/P 實驗室
+        </a>
+        <a href="#br-section" class="pill-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold bg-white border border-stone-200 text-stone-700 hover:border-stone-400 hover:bg-stone-50">
+          2. BR 模擬器
+        </a>
+        <a href="#mem-section" class="pill-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold bg-white border border-stone-200 text-stone-700 hover:border-stone-400 hover:bg-stone-50">
+          3. 記憶體對照
+        </a>
+        <a href="#quiz-section" class="pill-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 shadow-sm">
+          4. 自我測驗
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 mt-2">
+
+    <!-- 區塊 1 & 2：雙欄排版（大螢幕） -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 區塊 1：即時 N/Z/P 旗標與數值轉換實驗室 -->
+      <section id="lab-section" class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-400 text-white font-bold flex items-center justify-center shadow-sm">1</span>
+            <div>
+              <h2 class="text-lg font-extrabold text-stone-900">即時 N/Z/P 旗標與數值轉換</h2>
+              <p class="text-xs text-stone-500">輸入任意 16-bit 數值，觀察條件碼如何瞬間改變</p>
+            </div>
+          </div>
+          <span class="text-xs font-mono font-semibold px-2.5 py-1 rounded-xl bg-stone-100 text-stone-600">16-bit 2's Comp</span>
+        </div>
+
+        <!-- 輸入切換與輸入框 -->
+        <div class="bg-stone-50/90 border border-stone-200/80 rounded-2xl p-4 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="hexInput" class="block text-xs font-bold text-stone-600 mb-1.5">十六進位輸入 (Hex)</label>
+              <div class="relative">
+                <input
+                  id="hexInput"
+                  type="text"
+                  value="xFFFF"
+                  maxlength="6"
+                  placeholder="例如 xFFFF"
+                  class="w-full font-mono text-base font-bold px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 transition"
+                />
+              </div>
+            </div>
+            <div>
+              <label for="decInput" class="block text-xs font-bold text-stone-600 mb-1.5">有號十進位輸入 (-32768 ~ 32767)</label>
+              <input
+                id="decInput"
+                type="number"
+                min="-32768"
+                max="32767"
+                value="-1"
+                class="w-full font-mono text-base font-bold px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition"
+              />
+            </div>
+          </div>
+
+          <p id="inputError" class="text-xs font-semibold text-rose-600 hidden"></p>
+
+          <!-- 快速預設按鈕 -->
+          <div class="pt-1">
+            <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider block mb-2">一鍵測試代表性案例</span>
+            <div class="flex flex-wrap gap-2">
+              <button data-preset="FFFF" class="preset-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+                正常負數 <span class="font-mono">xFFFF</span>
+              </button>
+              <button data-preset="0000" class="preset-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+                零值邊界 <span class="font-mono">x0000</span>
+              </button>
+              <button data-preset="8000" class="preset-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100">
+                溢位測試 <span class="font-mono">x7FFF+1=x8000</span>
+              </button>
+              <button data-preset="7FFF" class="preset-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
+                最大正數 <span class="font-mono">x7FFF</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 16-bit 二進位分組顯示（高亮 MSB） -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-stone-700">16-bit 二進位表示（每 4 位分組）</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600">
+              <span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>
+              最高位元 MSB 決定符號
+            </span>
+          </div>
+          <div id="binaryGroups" class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-sm sm:text-base font-bold text-center">
+            <!-- JS 動態填入 -->
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div class="rounded-2xl bg-stone-100/90 px-3.5 py-2.5 flex items-center justify-between">
+              <span class="text-xs font-semibold text-stone-500">十六進位</span>
+              <span id="displayHex" class="font-mono font-bold text-stone-900">xFFFF</span>
+            </div>
+            <div class="rounded-2xl bg-stone-100/90 px-3.5 py-2.5 flex items-center justify-between">
+              <span class="text-xs font-semibold text-stone-500">二補數十進位</span>
+              <span id="displayDec" class="font-mono font-bold text-stone-900">-1</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- N / Z / P 三顆大圓形指示燈號 -->
+        <div class="pt-1">
+          <div class="grid grid-cols-3 gap-3 sm:gap-4 text-center">
+            <div class="flex flex-col items-center gap-2">
+              <div id="ledN" class="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 led-n-on">
+                <span class="text-2xl sm:text-3xl font-black font-mono">N</span>
+                <span id="ledNVal" class="text-[11px] font-mono font-bold opacity-90">1</span>
+              </div>
+              <span class="text-xs font-bold text-stone-600">負數 Negative</span>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <div id="ledZ" class="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 led-off">
+                <span class="text-2xl sm:text-3xl font-black font-mono">Z</span>
+                <span id="ledZVal" class="text-[11px] font-mono font-bold opacity-90">0</span>
+              </div>
+              <span class="text-xs font-bold text-stone-600">零 Zero</span>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <div id="ledP" class="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 led-off">
+                <span class="text-2xl sm:text-3xl font-black font-mono">P</span>
+                <span id="ledPVal" class="text-[11px] font-mono font-bold opacity-90">0</span>
+              </div>
+              <span class="text-xs font-bold text-stone-600">正數 Positive</span>
+            </div>
+          </div>
+
+          <!-- 原因說明卡 -->
+          <div id="ccReasonBox" class="mt-4 rounded-2xl p-3.5 text-sm font-medium border bg-rose-50/90 border-rose-200 text-rose-900">
+            <!-- JS 動態更新 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 區塊 2：BR 分支決策模擬器 -->
+      <section id="br-section" class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white font-bold flex items-center justify-center shadow-sm">2</span>
+            <div>
+              <h2 class="text-lg font-extrabold text-stone-900">BR 分支決策模擬器</h2>
+              <p class="text-xs text-stone-500">自由組合 n / z / p 條件，即時模擬跳轉判斷</p>
+            </div>
+          </div>
+          <span id="brNameBadge" class="font-mono text-sm font-extrabold px-3 py-1 rounded-xl bg-stone-900 text-white shadow-sm">BRn</span>
+        </div>
+
+        <!-- n / z / p 膠囊開關與常用預設 -->
+        <div class="bg-stone-50/90 border border-stone-200/80 rounded-2xl p-4 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-bold text-stone-600">點擊切換指令檢查位元：</span>
+            <div class="flex gap-2">
+              <button id="toggleN" type="button" class="pill-btn w-14 py-2 rounded-2xl font-mono font-black text-base border-2 transition"></button>
+              <button id="toggleZ" type="button" class="pill-btn w-14 py-2 rounded-2xl font-mono font-black text-base border-2 transition"></button>
+              <button id="toggleP" type="button" class="pill-btn w-14 py-2 rounded-2xl font-mono font-black text-base border-2 transition"></button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            <button data-br="100" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRn</button>
+            <button data-br="010" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRz</button>
+            <button data-br="001" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRp</button>
+            <button data-br="110" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRnz</button>
+            <button data-br="011" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRzp</button>
+            <button data-br="101" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRnp</button>
+            <button data-br="111" class="br-preset pill-btn px-2.5 py-1 rounded-xl font-mono text-xs font-bold bg-white border border-stone-200 hover:bg-stone-100">BRnzp</button>
+          </div>
+        </div>
+
+        <!-- 16-bit BR 機器碼結構 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-stone-700">BR 指令 16-bit 機器碼結構</span>
+            <span id="brMachineHex" class="font-mono font-bold text-stone-600 bg-stone-100 px-2 py-0.5 rounded-lg">x0803</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1.5 font-mono text-center">
+            <div class="col-span-3 rounded-xl bg-stone-200/80 py-2 px-1">
+              <div class="text-xs sm:text-sm font-black text-stone-800">0000</div>
+              <div class="text-[10px] font-sans font-semibold text-stone-500">Opcode</div>
+            </div>
+            <div class="col-span-3 rounded-xl bg-amber-100/90 border border-amber-200 py-2 px-1">
+              <div id="brBitsNZP" class="text-xs sm:text-sm font-black text-amber-900">1 0 0</div>
+              <div class="text-[10px] font-sans font-semibold text-amber-700">n z p</div>
+            </div>
+            <div class="col-span-6 rounded-xl bg-sky-100/80 border border-sky-200 py-2 px-1">
+              <div id="brBitsOffset" class="text-xs sm:text-sm font-black text-sky-900 tracking-wider">000000011</div>
+              <div class="text-[10px] font-sans font-semibold text-sky-700">PCoffset9 (二補數)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 逐位交集 (AND) 判斷與動態結果徽章 -->
+        <div class="rounded-2xl border border-stone-200 bg-white/90 p-4 space-y-3">
+          <div class="text-xs font-bold text-stone-600 flex items-center justify-between">
+            <span>逐位交集判斷：<span class="font-mono">(N & n) | (Z & z) | (P & p)</span></span>
+          </div>
+          <div id="andBreakdown" class="grid grid-cols-3 gap-2 text-center font-mono text-xs sm:text-sm">
+            <!-- JS 動態生成 -->
+          </div>
+          <div id="branchDecisionBadge" class="rounded-2xl py-3 px-4 text-center font-extrabold text-sm sm:text-base transition-all duration-300 shadow-sm">
+            <!-- JS 動態生成 -->
+          </div>
+        </div>
+
+        <!-- PC 與 PCoffset9 目標位址推導 -->
+        <div class="bg-stone-50/90 border border-stone-200/80 rounded-2xl p-4 space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="pcSelect" class="block text-xs font-bold text-stone-600 mb-1">目前指令位址 (PC)</label>
+              <select id="pcSelect" class="w-full font-mono text-sm font-bold px-3 py-2 rounded-xl bg-white border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <option value="0x3000" selected>x3000</option>
+                <option value="0x3001">x3001</option>
+                <option value="0x3002">x3002</option>
+                <option value="0x3003">x3003</option>
+              </select>
+            </div>
+            <div>
+              <label for="offsetInput" class="block text-xs font-bold text-stone-600 mb-1">PCoffset9 (-2 ~ +4 方便對照)</label>
+              <div class="flex items-center gap-2">
+                <input id="offsetInput" type="range" min="-2" max="4" value="3" class="w-full accent-stone-800" />
+                <span id="offsetValLabel" class="font-mono text-sm font-bold w-9 text-right text-stone-900">+3</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-white border border-stone-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-mono">
+            <span class="text-stone-500 font-sans font-semibold">目標位址推導：</span>
+            <span id="targetFormula" class="font-bold text-stone-900">x3000 + 1 + 3 = <span class="text-emerald-600">x3004</span></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 區塊 3：LC-3 記憶體／指令列對照表 -->
+    <section id="mem-section" class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white font-bold flex items-center justify-center shadow-sm">3</span>
+          <div>
+            <h2 class="text-lg font-extrabold text-stone-900">LC-3 記憶體／指令列對照表</h2>
+            <p class="text-xs text-stone-500">動態標記目前 <span class="font-mono font-semibold">PC</span> 指標、下一行指令與實際跳轉目標（<span class="font-mono">x3000 ~ x3005</span>）</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 text-[11px] font-bold">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span> 目前 PC
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> 實際執行目標
+          </span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl border border-stone-200 bg-white/90">
+        <table class="w-full text-left border-collapse min-w-[600px]">
+          <thead>
+            <tr class="bg-stone-100/90 text-stone-600 text-xs font-bold uppercase tracking-wider border-b border-stone-200">
+              <th class="py-3 px-4 w-28">位址 (Hex)</th>
+              <th class="py-3 px-4 w-32">機器碼 (Hex)</th>
+              <th class="py-3 px-4">組合語言指令 ／ 語意說明</th>
+              <th class="py-3 px-4 w-48 text-right">狀態標記</th>
+            </tr>
+          </thead>
+          <tbody id="memoryTableBody" class="divide-y divide-stone-100 text-sm">
+            <!-- JS 動態渲染 -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 區塊 4：自我評量小測驗（含逐行解析） -->
+    <section id="quiz-section" class="glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-2xl bg-gradient-to-br from-purple-500 to-rose-500 text-white font-bold flex items-center justify-center shadow-sm">4</span>
+          <div>
+            <h2 class="text-lg font-extrabold text-stone-900">自我評量小測驗（5 題精選）</h2>
+            <p class="text-xs text-stone-500">涵蓋零值邊界、二補數溢位、PC 遞增與 BR 分支判斷，作答即附完整解析</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="quizScoreBadge" class="font-mono text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700">
+            得分：0 / 5
+          </span>
+          <button id="restartQuizBtn" type="button" class="pill-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-900 text-white hover:bg-stone-800">
+            重新測驗
+          </button>
+        </div>
+      </div>
+
+      <!-- 進度條 -->
+      <div class="w-full bg-stone-200/80 h-2.5 rounded-full overflow-hidden">
+        <div id="quizProgressBar" class="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-teal-500 transition-all duration-500 rounded-full" style="width: 20%"></div>
+      </div>
+
+      <!-- 題目卡片 -->
+      <div id="quizCard" class="bg-white/95 border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <span id="quizQuestionTag" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800">第 1 題 / 5</span>
+          <span id="quizDifficulty" class="text-xs font-semibold text-stone-500">觀念：零值邊界</span>
+        </div>
+
+        <h3 id="quizQuestionText" class="text-base sm:text-lg font-bold text-stone-900 leading-relaxed">
+          <!-- JS 動態填入 -->
+        </h3>
+
+        <div id="quizOptions" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- JS 動態填入 -->
+        </div>
+
+        <!-- 解析區 -->
+        <div id="quizFeedback" class="hidden rounded-2xl p-4 text-sm space-y-1.5 border animate-pop">
+          <!-- JS 動態填入 -->
+        </div>
+
+        <div class="flex justify-end pt-1">
+          <button id="nextQuestionBtn" type="button" class="hidden pill-btn px-5 py-2.5 rounded-2xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 shadow-sm">
+            下一題 →
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 text-center text-xs text-stone-500">
+    參考依據：LC-3 Architecture Specification / EEB108 計算機概論教材（Condition Codes: N, Z, P 與 BR 指令規範）
+  </footer>
+
+  <script>
+    // =========================================================
+    // 全域狀態管理
+    // =========================================================
+    const state = {
+      value16: 0xFFFF, // 16-bit 無號儲存 (0x0000 ~ 0xFFFF)
+      brN: 1,
+      brZ: 0,
+      brP: 0,
+      pc: 0x3000,
+      offset: 3,
+      quizIndex: 0,
+      quizScore: 0,
+      quizAnswered: false,
+    };
+
+    // 5 題自我評量題庫
+    const quizQuestions = [
+      {
+        tag: "觀念：零值邊界",
+        text: "若某次 LC-3 運算結果存入暫存器後為 x0000，此時哪一顆 Condition Code 指示燈會亮起？",
+        options: [
+          "N = 1, Z = 0, P = 0",
+          "N = 0, Z = 1, P = 0",
+          "N = 0, Z = 0, P = 1",
+          "N = 0, Z = 1, P = 1"
+        ],
+        answer: 1,
+        explanation: "LC-3 的 N/Z/P 三個條件碼永遠只有其中一個為 1。數值為 x0000 代表十進位 0，既不是負數也不是正數，因此 Z = 1（琥珀黃亮起），N 與 P 皆為 0。"
+      },
+      {
+        tag: "易錯：二補數溢位與 BRp",
+        text: "將兩個最大正數邊界相加：x7FFF + x0001 = x8000。若下一行執行 BRp（檢查正數），請問是否會跳轉？",
+        options: [
+          "會跳轉，因為兩個正數相加結果理應為正",
+          "不會跳轉，因為 x8000 最高位元為 1，LC-3 設 N=1",
+          "不會跳轉，因為發生溢位會把三個旗標全部清零",
+          "會跳轉，因為 x8000 等於十進位 +32768"
+        ],
+        answer: 1,
+        explanation: "在 16-bit 二補數中，x8000 的二進位是 1000 0000 0000 0000（十進位 -32768）。硬體只看「結果的最高位元」決定 N/Z/P，因此設定 N=1, Z=0, P=0。BRp 只檢查 P 是否為 1，故不跳轉（Fall Through）。"
+      },
+      {
+        tag: "觀念：PC 遞增與目標位址",
+        text: "目前位址 PC = x3000 放了一條 BR 指令，其 PCoffset9 = +3。若條件成立，程式實際會跳轉到哪個記憶體位址？",
+        options: [
+          "x3002",
+          "x3003",
+          "x3004",
+          "x3005"
+        ],
+        answer: 2,
+        explanation: "LC-3 在擷取（Fetch）階段就會先把 PC 自動加 1（x3000 → x3001），之後才加上 PCoffset9：x3001 + 3 = x3004。"
+      },
+      {
+        tag: "實戰：負數判斷",
+        text: "暫存器載入數值 xFFFF（二補數 -1）後，緊接著執行 BRn 指令，下列敘述何者正確？",
+        options: [
+          "N=1，與 BRn 的 n=1 相符，跳轉（BRANCH TAKEN）",
+          "P=1，因為 xFFFF 當作無號數很大，所以不跳轉",
+          "Z=1，因此不跳轉",
+          "無法判斷，必須先知道上一個指令是什麼"
+        ],
+        answer: 0,
+        explanation: "xFFFF 在 LC-3 中視為有號數 -1，最高位元 MSB 為 1，因此 N=1, Z=0, P=0。執行 BRn 時，(N & n) = (1 & 1) = 1，條件成立並跳轉！"
+      },
+      {
+        tag: "觀念：無條件跳轉",
+        text: "指令 BRnzp（機器碼前 7 位元為 0000 111）在什麼情況下會進行跳轉？",
+        options: [
+          "只有當結果為 0 時",
+          "只有當結果不為 0 時",
+          "不論 N/Z/P 哪個亮起，永遠都會跳轉",
+          "永遠不會跳轉（NOP）"
+        ],
+        answer: 2,
+        explanation: "由於 LC-3 的 N、Z、P 必定有一個為 1，而 BRnzp 同時勾選 n=1, z=1, p=1，交集結果必定為 1，因此等價於「無條件跳轉」。"
+      }
+    ];
+
+    // =========================================================
+    // 工具函式
+    // =========================================================
+    function toSigned16(val) {
+      val = val & 0xFFFF;
+      return val >= 0x8000 ? val - 0x10000 : val;
+    }
+
+    function toHex4(val) {
+      return "x" + (val & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+    }
+
+    function toBin16(val) {
+      return (val & 0xFFFF).toString(2).padStart(16, "0");
+    }
+
+    function toBin9Signed(offset) {
+      const masked = offset & 0x1FF;
+      return masked.toString(2).padStart(9, "0");
+    }
+
+    function getCC(val16) {
+      const s = toSigned16(val16);
+      if (s < 0) return { n: 1, z: 0, p: 0, label: 'N', signed: s };
+      if (s === 0) return { n: 0, z: 1, p: 0, label: 'Z', signed: s };
+      return { n: 0, z: 0, p: 1, label: 'P', signed: s };
+    }
+
+    function getBrName(n, z, p) {
+      if (!n && !z && !p) return "BR (NOP)";
+      return "BR" + (n ? "n" : "") + (z ? "z" : "") + (p ? "p" : "");
+    }
+
+    // =========================================================
+    // UI 渲染函式
+    // =========================================================
+    function renderAll() {
+      const cc = getCC(state.value16);
+      const hexStr = toHex4(state.value16);
+      const binStr = toBin16(state.value16);
+
+      // 1. 數值轉換區
+      document.getElementById("displayHex").textContent = hexStr;
+      document.getElementById("displayDec").textContent = cc.signed.toString();
+
+      // 二進位 4 位分組（高亮 MSB）
+      const groupsEl = document.getElementById("binaryGroups");
+      groupsEl.innerHTML = "";
+      for (let g = 0; g < 4; g++) {
+        const chunk = binStr.slice(g * 4, g * 4 + 4);
+        const div = document.createElement("div");
+        div.className = "rounded-xl bg-stone-100 border border-stone-200 py-2 px-1 tracking-widest flex justify-center items-center gap-0.5";
+        if (g === 0) {
+          div.innerHTML = `<span class="inline-block px-1 rounded bg-rose-500 text-white shadow-sm">${chunk[0]}</span><span class="text-stone-700">${chunk.slice(1)}</span>`;
+        } else {
+          div.innerHTML = `<span class="text-stone-700">${chunk}</span>`;
+        }
+        groupsEl.appendChild(div);
+      }
+
+      // 燈號更新
+      const ledN = document.getElementById("ledN");
+      const ledZ = document.getElementById("ledZ");
+      const ledP = document.getElementById("ledP");
+      ledN.className = `w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 ${cc.n ? 'led-n-on' : 'led-off'}`;
+      ledZ.className = `w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 ${cc.z ? 'led-z-on' : 'led-off'}`;
+      ledP.className = `w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 ${cc.p ? 'led-p-on' : 'led-off'}`;
+      document.getElementById("ledNVal").textContent = cc.n;
+      document.getElementById("ledZVal").textContent = cc.z;
+      document.getElementById("ledPVal").textContent = cc.p;
+
+      // 原因說明
+      const reasonBox = document.getElementById("ccReasonBox");
+      if (cc.n) {
+        const overflowNote = state.value16 === 0x8000 ? "（注意：常見溢位案例 x7FFF + x0001 會變為 x8000，硬體仍只看 MSB=1 判定為負！）" : "";
+        reasonBox.className = "mt-4 rounded-2xl p-3.5 text-xs sm:text-sm font-medium border bg-rose-50/90 border-rose-200 text-rose-900";
+        reasonBox.innerHTML = `<strong>亮起 N（負數）</strong>：最高位元 MSB 為 <span class="font-mono font-bold">1</span>，二補數值為 <span class="font-mono font-bold">${cc.signed}</span>。${overflowNote}`;
+      } else if (cc.z) {
+        reasonBox.className = "mt-4 rounded-2xl p-3.5 text-xs sm:text-sm font-medium border bg-amber-50/90 border-amber-200 text-amber-900";
+        reasonBox.innerHTML = `<strong>亮起 Z（零）</strong>：16 個位元全為 <span class="font-mono font-bold">0</span>（<span class="font-mono">x0000</span>），既非正也非負，因此 Z 燈亮起。`;
+      } else {
+        reasonBox.className = "mt-4 rounded-2xl p-3.5 text-xs sm:text-sm font-medium border bg-emerald-50/90 border-emerald-200 text-emerald-900";
+        reasonBox.innerHTML = `<strong>亮起 P（正數）</strong>：MSB 為 <span class="font-mono font-bold">0</span> 且不全為零，二補數值為 <span class="font-mono font-bold">+${cc.signed}</span>。`;
+      }
+
+      // 2. BR 決策模擬器
+      const brName = getBrName(state.brN, state.brZ, state.brP);
+      document.getElementById("brNameBadge").textContent = brName;
+
+      // 更新膠囊開關外觀
+      const setToggleStyle = (id, active, colorClass, label) => {
+        const el = document.getElementById(id);
+        el.textContent = `${label}=${active}`;
+        if (active) {
+          el.className = `pill-btn w-16 py-2 rounded-2xl font-mono font-black text-sm border-2 ${colorClass} shadow-sm`;
+        } else {
+          el.className = `pill-btn w-16 py-2 rounded-2xl font-mono font-bold text-sm border-2 bg-white border-stone-200 text-stone-400 hover:border-stone-300`;
+        }
+      };
+      setToggleStyle("toggleN", state.brN, "bg-rose-500 border-rose-600 text-white", "n");
+      setToggleStyle("toggleZ", state.brZ, "bg-amber-400 border-amber-500 text-white", "z");
+      setToggleStyle("toggleP", state.brP, "bg-emerald-500 border-emerald-600 text-white", "p");
+
+      // BR 機器碼計算
+      const machineCode = ((state.brN << 11) | (state.brZ << 10) | (state.brP << 9) | (state.offset & 0x1FF)) & 0xFFFF;
+      document.getElementById("brMachineHex").textContent = toHex4(machineCode);
+      document.getElementById("brBitsNZP").textContent = `${state.brN} ${state.brZ} ${state.brP}`;
+      document.getElementById("brBitsOffset").textContent = toBin9Signed(state.offset);
+
+      // AND 交集過程
+      const hitN = cc.n & state.brN;
+      const hitZ = cc.z & state.brZ;
+      const hitP = cc.p & state.brP;
+      const taken = Boolean(hitN || hitZ || hitP);
+
+      const andEl = document.getElementById("andBreakdown");
+      andEl.innerHTML = `
+        <div class="rounded-xl p-2 border ${hitN ? 'bg-rose-50 border-rose-300 text-rose-800 font-bold' : 'bg-stone-50 border-stone-200 text-stone-500'}">
+          <div>N & n</div>
+          <div class="text-sm mt-0.5">${cc.n} & ${state.brN} = <span class="font-black">${hitN}</span></div>
+        </div>
+        <div class="rounded-xl p-2 border ${hitZ ? 'bg-amber-50 border-amber-300 text-amber-800 font-bold' : 'bg-stone-50 border-stone-200 text-stone-500'}">
+          <div>Z & z</div>
+          <div class="text-sm mt-0.5">${cc.z} & ${state.brZ} = <span class="font-black">${hitZ}</span></div>
+        </div>
+        <div class="rounded-xl p-2 border ${hitP ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold' : 'bg-stone-50 border-stone-200 text-stone-500'}">
+          <div>P & p</div>
+          <div class="text-sm mt-0.5">${cc.p} & ${state.brP} = <span class="font-black">${hitP}</span></div>
+        </div>
+      `;
+
+      // 結果徽章
+      const badge = document.getElementById("branchDecisionBadge");
+      const targetAddr = state.pc + 1 + state.offset;
+      const nextAddr = state.pc + 1;
+
+      if (taken) {
+        badge.className = "rounded-2xl py-3 px-4 text-center font-extrabold text-sm sm:text-base transition-all duration-300 shadow-sm bg-emerald-500 text-white";
+        badge.innerHTML = `✅ 跳轉（BRANCH TAKEN）→ 前往 <span class="font-mono underline">${toHex4(targetAddr)}</span>`;
+      } else {
+        badge.className = "rounded-2xl py-3 px-4 text-center font-extrabold text-sm sm:text-base transition-all duration-300 shadow-sm bg-stone-200 text-stone-700";
+        badge.innerHTML = `⏭️ 不跳轉，繼續執行下一行（FALL THROUGH）→ <span class="font-mono underline">${toHex4(nextAddr)}</span>`;
+      }
+
+      // 位址推導文字
+      document.getElementById("offsetValLabel").textContent = (state.offset >= 0 ? "+" : "") + state.offset;
+      document.getElementById("targetFormula").innerHTML =
+        `${toHex4(state.pc)} + 1 + (${state.offset >= 0 ? "+" : ""}${state.offset}) = <span class="${taken ? 'text-emerald-600' : 'text-stone-500'} font-black">${toHex4(targetAddr)}</span>`;
+
+      // 3. 動態更新記憶體／指令列對照表
+      renderMemoryTable(machineCode, brName, taken, targetAddr, nextAddr);
+    }
+
+    function renderMemoryTable(brMachineCode, brName, taken, targetAddr, nextAddr) {
+      const tbody = document.getElementById("memoryTableBody");
+      const baseRows = [
+        { addr: 0x3000, code: "x1220", asm: "ADD R1, R0, #0", desc: "將運算結果載入 R1 並更新 N/Z/P" },
+        { addr: 0x3001, code: "x2004", asm: "LD R0, DATA", desc: "範例指令列（順序執行位置）" },
+        { addr: 0x3002, code: "x1421", asm: "ADD R2, R0, #1", desc: "範例累加指令" },
+        { addr: 0x3003, code: "x0E01", asm: "BRnzp DONE", desc: "範例分支指令" },
+        { addr: 0x3004, code: "x3005", asm: "ST R1, RESULT", desc: "常見跳轉目標區塊" },
+        { addr: 0x3005, code: "xF025", asm: "TRAP x25 (HALT)", desc: "程式結束停機" },
+      ];
+
+      tbody.innerHTML = "";
+      baseRows.forEach(row => {
+        const isPC = row.addr === state.pc;
+        const isExecTarget = taken ? (row.addr === targetAddr) : (row.addr === nextAddr);
+        const isCalcTarget = row.addr === targetAddr;
+
+        const tr = document.createElement("tr");
+        let rowBg = "hover:bg-stone-50 transition-colors";
+        if (isPC) rowBg = "bg-amber-50/90";
+        else if (isExecTarget) rowBg = "bg-emerald-50/90";
+
+        tr.className = rowBg;
+
+        const displayCode = isPC ? toHex4(brMachineCode) : row.code;
+        const displayAsm = isPC ? `${brName} #${state.offset}` : row.asm;
+        const displayDesc = isPC ? "目前正在模擬決策的 BR 分支指令" : row.desc;
+
+        const badges = [];
+        if (isPC) {
+          badges.push(`<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-400 text-stone-900 shadow-sm">▶ 目前 PC</span>`);
+        }
+        if (isExecTarget && !isPC) {
+          badges.push(
+            taken
+              ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 text-white shadow-sm">🎯 跳轉目標</span>`
+              : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-700 text-white shadow-sm">↓ 下一行執行</span>`
+          );
+        } else if (!taken && isCalcTarget && !isPC) {
+          badges.push(`<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100 text-stone-500 border border-stone-200">未觸發目標</span>`);
+        }
+
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-mono font-bold ${isPC ? 'text-amber-800' : 'text-stone-700'}">${toHex4(row.addr)}</td>
+          <td class="py-3 px-4 font-mono font-semibold text-stone-600">${displayCode}</td>
+          <td class="py-3 px-4">
+            <div class="font-mono font-bold ${isPC ? 'text-stone-900' : 'text-stone-800'}">${displayAsm}</div>
+            <div class="text-xs text-stone-500">${displayDesc}</div>
+          </td>
+          <td class="py-3 px-4 text-right space-x-1">${badges.join("")}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================
+    // 測驗區邏輯
+    // =========================================================
+    function renderQuiz() {
+      const q = quizQuestions[state.quizIndex];
+      state.quizAnswered = false;
+
+      document.getElementById("quizQuestionTag").textContent = `第 ${state.quizIndex + 1} 題 / ${quizQuestions.length}`;
+      document.getElementById("quizDifficulty").textContent = q.tag;
+      document.getElementById("quizQuestionText").textContent = q.text;
+      document.getElementById("quizScoreBadge").textContent = `得分：${state.quizScore} / ${quizQuestions.length}`;
+      document.getElementById("quizProgressBar").style.width = `${((state.quizIndex + 1) / quizQuestions.length) * 100}%`;
+
+      const optionsEl = document.getElementById("quizOptions");
+      optionsEl.innerHTML = "";
+      q.options.forEach((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pill-btn text-left p-3.5 rounded-2xl border-2 border-stone-200 bg-stone-50/70 hover:bg-white hover:border-stone-400 text-sm font-semibold text-stone-800 transition";
+        btn.innerHTML = `<span class="inline-block w-6 h-6 rounded-lg bg-white border border-stone-200 text-center leading-6 font-mono text-xs mr-2 text-stone-500">${String.fromCharCode(65 + idx)}</span>${opt}`;
+        btn.addEventListener("click", () => handleAnswer(idx, btn));
+        optionsEl.appendChild(btn);
+      });
+
+      const feedback = document.getElementById("quizFeedback");
+      feedback.classList.add("hidden");
+      document.getElementById("nextQuestionBtn").classList.add("hidden");
+    }
+
+    function handleAnswer(selectedIdx) {
+      if (state.quizAnswered) return;
+      state.quizAnswered = true;
+
+      const q = quizQuestions[state.quizIndex];
+      const isCorrect = selectedIdx === q.answer;
+      if (isCorrect) state.quizScore++;
+
+      document.getElementById("quizScoreBadge").textContent = `得分：${state.quizScore} / ${quizQuestions.length}`;
+
+      // 標示按鈕顏色
+      const buttons = document.getElementById("quizOptions").querySelectorAll("button");
+      buttons.forEach((btn, idx) => {
+        btn.disabled = true;
+        btn.classList.remove("hover:bg-white", "hover:border-stone-400");
+        if (idx === q.answer) {
+          btn.className = "text-left p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 text-sm font-bold text-emerald-900";
+        } else if (idx === selectedIdx && !isCorrect) {
+          btn.className = "text-left p-3.5 rounded-2xl border-2 border-rose-400 bg-rose-50 text-sm font-bold text-rose-900";
+        } else {
+          btn.className = "text-left p-3.5 rounded-2xl border-2 border-stone-100 bg-stone-50 text-sm font-medium text-stone-400";
+        }
+      });
+
+      // 顯示解析
+      const feedback = document.getElementById("quizFeedback");
+      feedback.className = `rounded-2xl p-4 text-sm space-y-1 border animate-pop ${isCorrect ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900' : 'bg-rose-50/90 border-rose-200 text-rose-900'}`;
+      feedback.innerHTML = `
+        <div class="font-extrabold">${isCorrect ? "🎉 答對了！觀念非常清楚。" : "💡 再想一下喔，正確答案是 " + String.fromCharCode(65 + q.answer) + "。"}</div>
+        <div class="leading-relaxed text-stone-700">${q.explanation}</div>
+      `;
+
+      const nextBtn = document.getElementById("nextQuestionBtn");
+      if (state.quizIndex < quizQuestions.length - 1) {
+        nextBtn.textContent = "下一題 →";
+        nextBtn.classList.remove("hidden");
+      } else {
+        nextBtn.textContent = "完成測驗，查看總分";
+        nextBtn.classList.remove("hidden");
+      }
+    }
+
+    // =========================================================
+    // 事件綁定
+    // =========================================================
+    const hexInput = document.getElementById("hexInput");
+    const decInput = document.getElementById("decInput");
+    const inputError = document.getElementById("inputError");
+
+    hexInput.addEventListener("input", () => {
+      let raw = hexInput.value.trim().replace(/^0x/i, "").replace(/^x/i, "");
+      if (raw === "") return;
+      if (!/^[0-9a-fA-F]{1,4}$/.test(raw)) {
+        inputError.textContent = "請輸入有效的 16-bit 十六進位數值（如 x0000 ~ xFFFF）";
+        inputError.classList.remove("hidden");
+        return;
+      }
+      inputError.classList.add("hidden");
+      state.value16 = parseInt(raw, 16) & 0xFFFF;
+      decInput.value = toSigned16(state.value16);
+      renderAll();
+    });
+
+    decInput.addEventListener("input", () => {
+      const val = parseInt(decInput.value, 10);
+      if (isNaN(val) || val < -32768 || val > 32767) {
+        inputError.textContent = "請輸入 -32768 至 32767 之間的整數";
+        inputError.classList.remove("hidden");
+        return;
+      }
+      inputError.classList.add("hidden");
+      state.value16 = val & 0xFFFF;
+      hexInput.value = toHex4(state.value16);
+      renderAll();
+    });
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const val = parseInt(btn.dataset.preset, 16);
+        state.value16 = val & 0xFFFF;
+        hexInput.value = toHex4(state.value16);
+        decInput.value = toSigned16(state.value16);
+        inputError.classList.add("hidden");
+        renderAll();
+      });
+    });
+
+    // BR 開關
+    document.getElementById("toggleN").addEventListener("click", () => { state.brN = state.brN ? 0 : 1; renderAll(); });
+    document.getElementById("toggleZ").addEventListener("click", () => { state.brZ = state.brZ ? 0 : 1; renderAll(); });
+    document.getElementById("toggleP").addEventListener("click", () => { state.brP = state.brP ? 0 : 1; renderAll(); });
+
+    document.querySelectorAll(".br-preset").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const bits = btn.dataset.br;
+        state.brN = Number(bits[0]);
+        state.brZ = Number(bits[1]);
+        state.brP = Number(bits[2]);
+        renderAll();
+      });
+    });
+
+    document.getElementById("pcSelect").addEventListener("change", (e) => {
+      state.pc = parseInt(e.target.value, 16);
+      renderAll();
+    });
+
+    document.getElementById("offsetInput").addEventListener("input", (e) => {
+      state.offset = parseInt(e.target.value, 10);
+      renderAll();
+    });
+
+    // 測驗按鈕
+    document.getElementById("nextQuestionBtn").addEventListener("click", () => {
+      if (state.quizIndex < quizQuestions.length - 1) {
+        state.quizIndex++;
+        renderQuiz();
+      } else {
+        const feedback = document.getElementById("quizFeedback");
+        feedback.className = "rounded-2xl p-4 text-sm border bg-amber-50 border-amber-200 text-amber-900 font-bold text-center";
+        feedback.innerHTML = `🏆 測驗完成！您的最終得分是 ${state.quizScore} / ${quizQuestions.length}，可以點擊右上角「重新測驗」再次挑戰！`;
+        document.getElementById("nextQuestionBtn").classList.add("hidden");
+      }
+    });
+
+    document.getElementById("restartQuizBtn").addEventListener("click", () => {
+      state.quizIndex = 0;
+      state.quizScore = 0;
+      renderQuiz();
+    });
+
+    // 初始化
+    window.addEventListener("DOMContentLoaded", () => {
+      renderAll();
+      renderQuiz();
+    });
+  </script>
+</body>
+</html>
